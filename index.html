@@ -1,0 +1,713 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ERP Estoque - Fluidos de Perfuração</title>
+    <!-- Bibliotecas para relatórios -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js"></script>
+    <style>
+        :root {
+            --bg-principal: #121824;
+            --bg-card: #1c2534;
+            --texto-claro: #f3f4f6;
+            --texto-mutado: #9ca3af;
+            --accent: #3b82f6;
+            --accent-hover: #2563eb;
+            --sucesso: #10b981;
+            --perigo: #ef4444;
+            --alerta: #f59e0b;
+            --borda: #2e3b4e;
+        }
+        * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', sans-serif; }
+        body { background-color: var(--bg-principal); color: var(--texto-claro); padding: 1rem; display: flex; justify-content: center; }
+        .container { width: 100%; max-width: 1400px; }
+        header { text-align: center; margin-bottom: 2rem; }
+        header h1 { font-size: 2rem; }
+        header p { color: var(--texto-mutado); }
+        .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 1.5rem; margin-bottom: 1.5rem; }
+        .grid-3 { display: grid; grid-template-columns: repeat(3,1fr); gap: 1.5rem; margin-bottom: 1.5rem; }
+        .card { background: var(--bg-card); border: 1px solid var(--borda); border-radius: 12px; padding: 1.5rem; box-shadow: 0 4px 6px rgba(0,0,0,0.3); }
+        .card-titulo { font-size: 1.1rem; font-weight: 600; border-bottom: 1px solid var(--borda); padding-bottom: 0.5rem; margin-bottom: 1rem; display: flex; justify-content: space-between; align-items: center; }
+        .form-group { margin-bottom: 1rem; }
+        label { display: block; font-size: 0.85rem; color: var(--texto-mutado); margin-bottom: 0.3rem; }
+        select, input, textarea { width: 100%; padding: 0.6rem; background: var(--bg-principal); border: 1px solid var(--borda); border-radius: 6px; color: var(--texto-claro); font-size: 0.95rem; }
+        select:focus, input:focus { outline: none; border-color: var(--accent); }
+        button { padding: 0.6rem 1.2rem; border: none; border-radius: 6px; font-weight: 600; cursor: pointer; transition: 0.2s; }
+        .btn-primary { background: var(--accent); color: white; }
+        .btn-primary:hover { background: var(--accent-hover); }
+        .btn-success { background: var(--sucesso); color: white; }
+        .btn-danger { background: var(--perigo); color: white; }
+        .btn-warning { background: var(--alerta); color: #1f2937; }
+        .btn-sm { padding: 0.3rem 0.7rem; font-size: 0.85rem; }
+        .tabela-wrapper { overflow-x: auto; max-height: 400px; overflow-y: auto; }
+        table { width: 100%; border-collapse: collapse; font-size: 0.9rem; }
+        th { color: var(--texto-mutado); font-weight: 500; padding: 0.5rem; border-bottom: 2px solid var(--borda); text-align: left; }
+        td { padding: 0.5rem; border-bottom: 1px solid var(--borda); }
+        .badge { padding: 0.2rem 0.6rem; border-radius: 4px; font-size: 0.75rem; }
+        .badge-verde { background: rgba(16,185,129,0.2); color: var(--sucesso); }
+        .badge-vermelho { background: rgba(239,68,68,0.2); color: var(--perigo); }
+        .badge-amarelo { background: rgba(245,158,11,0.2); color: var(--alerta); }
+        .estoque-baixo { background-color: rgba(239,68,68,0.15) !important; }
+        .vencido { background-color: rgba(239,68,68,0.3) !important; text-decoration: line-through; }
+        .acoes { display: flex; gap: 0.3rem; flex-wrap: wrap; }
+        .tab { display: none; }
+        .tab.ativo { display: block; }
+        .nav-tabs { display: flex; gap: 0.5rem; border-bottom: 1px solid var(--borda); margin-bottom: 1rem; flex-wrap: wrap; }
+        .nav-tabs button { background: transparent; color: var(--texto-mutado); border: none; padding: 0.5rem 1rem; border-bottom: 2px solid transparent; }
+        .nav-tabs button.ativo { color: var(--texto-claro); border-bottom-color: var(--accent); }
+        .filtros { display: flex; gap: 1rem; flex-wrap: wrap; align-items: end; }
+        .filtros .form-group { flex: 1; min-width: 150px; }
+        .relatorio-actions { display: flex; gap: 0.5rem; margin-top: 1rem; flex-wrap: wrap; }
+        .campo-outros { display: none; margin-top: 0.5rem; }
+        .campo-outros.visivel { display: block; }
+        @media (max-width: 768px) { .grid-2, .grid-3 { grid-template-columns: 1fr; } }
+    </style>
+</head>
+<body>
+<div class="container">
+    <header>
+        <h1>🛢️ Controle de Estoque - Fluidos</h1>
+        <p>Entrada, saída, alertas e relatórios inteligentes</p>
+    </header>
+
+    <!-- Navegação por abas -->
+    <div class="nav-tabs">
+        <button class="ativo" data-tab="tab-estoque">📦 Estoque</button>
+        <button data-tab="tab-entrada">📥 Entrada</button>
+        <button data-tab="tab-saida">📤 Saída</button>
+        <button data-tab="tab-alertas">🔔 Alertas</button>
+        <button data-tab="tab-relatorios">📊 Relatórios</button>
+    </div>
+
+    <!-- ABA: ESTOQUE (cadastro + tabela) -->
+    <div id="tab-estoque" class="tab ativo">
+        <div class="grid-2">
+            <div class="card">
+                <div class="card-titulo">➕ Cadastrar/Editar Material</div>
+                <form id="form-cadastro">
+                    <div class="form-group">
+                        <label>Nome do Produto</label>
+                        <select id="nome-produto" required>
+                            <option value="">— Selecione —</option>
+                            <option value="Barita">Barita</option>
+                            <option value="Bentonita">Bentonita</option>
+                            <option value="Óxido de Magnésio">Óxido de Magnésio</option>
+                            <option value="Argila Organofílica">Argila Organofílica</option>
+                            <option value="CMC AV">CMC AV</option>
+                            <option value="CMC BV">CMC BV</option>
+                            <option value="PAC AV">PAC AV</option>
+                            <option value="PAC BV">PAC BV</option>
+                            <option value="Formiato">Formiato</option>
+                            <option value="Glicol">Glicol</option>
+                            <option value="Lubrificante">Lubrificante</option>
+                            <option value="Antiespumante">Antiespumante</option>
+                            <option value="Soda Cáustica">Soda Cáustica</option>
+                            <option value="Cal">Cal</option>
+                            <option value="Sal">Sal</option>
+                            <option value="Bicarbonato">Bicarbonato</option>
+                            <option value="__outros__">➕ Outros (digitar nome)</option>
+                        </select>
+                    </div>
+                    <!-- Campo para nome personalizado quando "Outros" for selecionado -->
+                    <div class="form-group campo-outros" id="campo-outros">
+                        <label>Digite o nome do produto</label>
+                        <input type="text" id="nome-outros" placeholder="Ex: Polímero X">
+                    </div>
+                    <div class="form-group">
+                        <label>Unidade</label>
+                        <select id="unidade-cadastro">
+                            <option>Sacos</option><option>Tambores</option><option>Big Bags</option><option>Litros</option>
+                        </select>
+                    </div>
+                    <div class="form-group">
+                        <label>Estoque Mínimo (alerta)</label>
+                        <input type="number" id="estoque-minimo" value="10" min="0">
+                    </div>
+                    <div class="form-group">
+                        <label>Quantidade Inicial</label>
+                        <input type="number" id="quantidade-inicial" value="0" min="0">
+                    </div>
+                    <button type="submit" class="btn-primary">Salvar Material</button>
+                </form>
+            </div>
+            <div class="card">
+                <div class="card-titulo">📋 Inventário Atual</div>
+                <div class="tabela-wrapper" id="tabela-estoque-wrapper">
+                    <table>
+                        <thead><tr><th>Produto</th><th>Qtd</th><th>Unid</th><th>Mín</th><th>Ações</th></tr></thead>
+                        <tbody id="tabela-estoque"></tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ABA: ENTRADA -->
+    <div id="tab-entrada" class="tab">
+        <div class="card">
+            <div class="card-titulo">📥 Registrar Entrada de Material</div>
+            <form id="form-entrada">
+                <div class="grid-2">
+                    <div class="form-group">
+                        <label>Produto</label>
+                        <select id="entrada-produto" required>
+                            <option value="">— Selecione um produto —</option>
+                        </select>
+                    </div>
+                    <div class="form-group"><label>Quantidade</label><input type="number" id="entrada-qtd" min="1" required></div>
+                    <div class="form-group"><label>Data</label><input type="date" id="entrada-data" required></div>
+                    <div class="form-group"><label>Fornecedor</label><input type="text" id="entrada-fornecedor" placeholder="Nome do fornecedor"></div>
+                    <div class="form-group"><label>Nota Fiscal</label><input type="text" id="entrada-nf" placeholder="Nº da NF"></div>
+                    <div class="form-group"><label>Responsável</label><input type="text" id="entrada-responsavel" placeholder="Quem registrou"></div>
+                </div>
+                <button type="submit" class="btn-success">Registrar Entrada</button>
+            </form>
+        </div>
+    </div>
+
+    <!-- ABA: SAÍDA -->
+    <div id="tab-saida" class="tab">
+        <div class="card">
+            <div class="card-titulo">📤 Registrar Saída de Material</div>
+            <form id="form-saida">
+                <div class="grid-2">
+                    <div class="form-group">
+                        <label>Produto</label>
+                        <select id="saida-produto" required>
+                            <option value="">— Selecione um produto —</option>
+                        </select>
+                    </div>
+                    <div class="form-group"><label>Quantidade Utilizada</label><input type="number" id="saida-qtd" min="1" required></div>
+                    <div class="form-group"><label>Data</label><input type="date" id="saida-data" required></div>
+                    <div class="form-group"><label>Poço</label><input type="text" id="saida-poco" placeholder="Nome do poço"></div>
+                    <div class="form-group"><label>Sonda</label><input type="text" id="saida-sonda" placeholder="Sonda"></div>
+                    <div class="form-group"><label>Empresa</label><input type="text" id="saida-empresa" placeholder="Empresa"></div>
+                    <div class="form-group"><label>Responsável</label><input type="text" id="saida-responsavel" placeholder="Responsável"></div>
+                    <div class="form-group"><label>Motivo do Consumo</label><input type="text" id="saida-motivo" placeholder="Ex: perfuração"></div>
+                </div>
+                <button type="submit" class="btn-danger">Registrar Saída</button>
+            </form>
+        </div>
+    </div>
+
+    <!-- ABA: ALERTAS -->
+    <div id="tab-alertas" class="tab">
+        <div class="card">
+            <div class="card-titulo">🔔 Alertas Inteligentes <span style="font-size:0.8rem;color:var(--texto-mutado);">(atualizado a cada 30s)</span></div>
+            <div id="alertas-container" style="max-height:400px;overflow-y:auto;">
+                <p style="color:var(--texto-mutado);">Nenhum alerta no momento.</p>
+            </div>
+            <div style="margin-top:1rem;display:flex;gap:1rem;flex-wrap:wrap;">
+                <button id="btn-testar-som" class="btn-warning">🔊 Testar Som</button>
+                <button id="btn-testar-vibracao" class="btn-warning">📳 Testar Vibração</button>
+                <button id="btn-testar-notificacao" class="btn-warning">🔔 Testar Notificação</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ABA: RELATÓRIOS -->
+    <div id="tab-relatorios" class="tab">
+        <div class="card">
+            <div class="card-titulo">📊 Relatórios Dinâmicos</div>
+            <div class="filtros">
+                <div class="form-group"><label>Poço</label><input type="text" id="filtro-poco" placeholder="Todos"></div>
+                <div class="form-group"><label>Sonda</label><input type="text" id="filtro-sonda" placeholder="Todos"></div>
+                <div class="form-group"><label>Empresa</label><input type="text" id="filtro-empresa" placeholder="Todos"></div>
+                <div class="form-group"><label>Data Início</label><input type="date" id="filtro-inicio"></div>
+                <div class="form-group"><label>Data Fim</label><input type="date" id="filtro-fim"></div>
+                <div class="form-group"><button id="btn-aplicar-filtros" class="btn-primary">Aplicar Filtros</button></div>
+            </div>
+            <div class="relatorio-actions">
+                <button id="btn-exportar-pdf" class="btn-danger">📄 Exportar PDF</button>
+                <button id="btn-exportar-excel" class="btn-success">📊 Exportar Excel</button>
+            </div>
+            <div id="relatorio-container" style="margin-top:1rem;">
+                <div id="grafico-consumo" style="width:100%;height:300px;background:var(--bg-principal);border-radius:8px;padding:1rem;margin-bottom:1rem;"></div>
+                <div class="tabela-wrapper" id="tabela-relatorio-wrapper">
+                    <table><thead><tr><th>Data</th><th>Produto</th><th>Qtd</th><th>Poço</th><th>Sonda</th><th>Empresa</th><th>Motivo</th></tr></thead><tbody id="tabela-relatorio"></tbody></table>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+// ============================================================
+//  ESTADO GLOBAL
+// ============================================================
+let dados = JSON.parse(localStorage.getItem('dados_estoque_fluidos')) || {
+    materiais: {},
+    movimentacoes: []
+};
+
+// Lista de produtos fixos
+const produtosFixos = [
+    "Barita", "Bentonita", "Óxido de Magnésio", "Argila Organofílica",
+    "CMC AV", "CMC BV", "PAC AV", "PAC BV", "Formiato", "Glicol",
+    "Lubrificante", "Antiespumante", "Soda Cáustica", "Cal", "Sal", "Bicarbonato"
+];
+
+// Inicializa materiais que não existem
+produtosFixos.forEach(nome => {
+    if (!dados.materiais[nome]) {
+        dados.materiais[nome] = { unidade: 'Sacos', minimo: 10, qtd: 0 };
+    }
+});
+
+// ============================================================
+//  REFERÊNCIAS DOM
+// ============================================================
+const $ = id => document.getElementById(id);
+const tabs = document.querySelectorAll('.nav-tabs button');
+const tabContents = document.querySelectorAll('.tab');
+
+// Campos do cadastro
+const selectProduto = $('nome-produto');
+const campoOutros = $('campo-outros');
+const inputOutros = $('nome-outros');
+const unidadeSelect = $('unidade-cadastro');
+const minimoInput = $('estoque-minimo');
+const qtdInicialInput = $('quantidade-inicial');
+
+// ============================================================
+//  FUNÇÕES AUXILIARES
+// ============================================================
+function salvar() {
+    localStorage.setItem('dados_estoque_fluidos', JSON.stringify(dados));
+}
+
+// Mostrar/esconder campo "Outros"
+selectProduto.addEventListener('change', function() {
+    if (this.value === '__outros__') {
+        campoOutros.classList.add('visivel');
+        inputOutros.required = true;
+        inputOutros.focus();
+    } else {
+        campoOutros.classList.remove('visivel');
+        inputOutros.required = false;
+        inputOutros.value = '';
+        // Se selecionou um produto existente, preencher os campos com os dados atuais
+        const nome = this.value;
+        if (nome && dados.materiais[nome]) {
+            const mat = dados.materiais[nome];
+            unidadeSelect.value = mat.unidade || 'Sacos';
+            minimoInput.value = mat.minimo || 0;
+            qtdInicialInput.value = mat.qtd || 0;
+        } else {
+            // Se for o placeholder, reseta para padrão
+            unidadeSelect.value = 'Sacos';
+            minimoInput.value = 10;
+            qtdInicialInput.value = 0;
+        }
+    }
+});
+
+// Popular selects de entrada/saída
+function popularSelects() {
+    const selects = ['entrada-produto', 'saida-produto'];
+    const nomes = Object.keys(dados.materiais).sort();
+    selects.forEach(id => {
+        const sel = $(id);
+        const placeholder = sel.querySelector('option[value=""]');
+        sel.innerHTML = '';
+        if (placeholder) sel.appendChild(placeholder);
+        nomes.forEach(nome => {
+            const opt = document.createElement('option');
+            opt.value = nome;
+            opt.textContent = nome;
+            sel.appendChild(opt);
+        });
+    });
+}
+
+// ============================================================
+//  RENDERIZAR ESTOQUE
+// ============================================================
+function renderizarEstoque() {
+    const tbody = $('tabela-estoque');
+    tbody.innerHTML = '';
+    const nomes = Object.keys(dados.materiais).sort();
+    nomes.forEach(nome => {
+        const mat = dados.materiais[nome];
+        const tr = document.createElement('tr');
+        const baixo = mat.qtd <= mat.minimo && mat.qtd > 0;
+        if (baixo) tr.classList.add('estoque-baixo');
+        tr.innerHTML = `
+            <td><strong>${nome}</strong></td>
+            <td>${mat.qtd}</td>
+            <td>${mat.unidade}</td>
+            <td>${mat.minimo}</td>
+            <td>
+                <button class="btn-sm btn-danger" onclick="excluirMaterial('${nome}')">🗑️</button>
+            </td>
+        `;
+        tbody.appendChild(tr);
+    });
+    popularSelects();
+    verificarAlertas();
+}
+
+// ============================================================
+//  CADASTRO DE MATERIAL (cria ou edita)
+// ============================================================
+$('form-cadastro').addEventListener('submit', e => {
+    e.preventDefault();
+    let nome = selectProduto.value;
+    // Se for "Outros", pega o valor do input
+    if (nome === '__outros__') {
+        nome = inputOutros.value.trim();
+        if (!nome) {
+            alert('Digite o nome do produto.');
+            inputOutros.focus();
+            return;
+        }
+    }
+    if (!nome) return alert('Selecione ou digite o nome do produto.');
+
+    const unidade = unidadeSelect.value;
+    const minimo = parseInt(minimoInput.value) || 0;
+    const qtdInicial = parseInt(qtdInicialInput.value) || 0;
+
+    // Se não existir, cria; se existir, atualiza (mantém quantidade se não for nova)
+    if (!dados.materiais[nome]) {
+        dados.materiais[nome] = { unidade, minimo, qtd: qtdInicial };
+    } else {
+        dados.materiais[nome].unidade = unidade;
+        dados.materiais[nome].minimo = minimo;
+        // Só atualiza a quantidade se o campo foi alterado (opcional)
+        // Neste caso, vamos somar a quantidade inicial ao estoque existente
+        // Para evitar sobrescrever, fazemos: qtd existente + qtdInicial
+        dados.materiais[nome].qtd += qtdInicial;
+    }
+    salvar();
+    renderizarEstoque();
+
+    // Reseta o formulário
+    selectProduto.value = '';
+    campoOutros.classList.remove('visivel');
+    inputOutros.value = '';
+    inputOutros.required = false;
+    unidadeSelect.value = 'Sacos';
+    minimoInput.value = 10;
+    qtdInicialInput.value = 0;
+    alert(`Material "${nome}" salvo com sucesso!`);
+});
+
+function excluirMaterial(nome) {
+    if (confirm(`Deseja excluir o material "${nome}"?`)) {
+        delete dados.materiais[nome];
+        salvar();
+        renderizarEstoque();
+    }
+}
+
+// ============================================================
+//  ENTRADA
+// ============================================================
+$('form-entrada').addEventListener('submit', e => {
+    e.preventDefault();
+    const produto = $('entrada-produto').value;
+    const qtd = parseInt($('entrada-qtd').value);
+    const data = $('entrada-data').value;
+    const fornecedor = $('entrada-fornecedor').value.trim();
+    const nf = $('entrada-nf').value.trim();
+    const responsavel = $('entrada-responsavel').value.trim();
+    if (!produto || !qtd || qtd < 1 || !data) return alert('Preencha todos os campos obrigatórios.');
+
+    if (!dados.materiais[produto]) {
+        dados.materiais[produto] = { unidade: 'Sacos', minimo: 10, qtd: 0 };
+    }
+    dados.materiais[produto].qtd += qtd;
+
+    dados.movimentacoes.push({
+        tipo: 'entrada',
+        produto,
+        qtd,
+        data,
+        fornecedor,
+        nf,
+        responsavel,
+        timestamp: new Date().toISOString()
+    });
+
+    salvar();
+    renderizarEstoque();
+    $('form-entrada').reset();
+    $('entrada-produto').value = '';
+    alert('Entrada registrada com sucesso!');
+});
+
+// ============================================================
+//  SAÍDA
+// ============================================================
+$('form-saida').addEventListener('submit', e => {
+    e.preventDefault();
+    const produto = $('saida-produto').value;
+    const qtd = parseInt($('saida-qtd').value);
+    const data = $('saida-data').value;
+    const poco = $('saida-poco').value.trim();
+    const sonda = $('saida-sonda').value.trim();
+    const empresa = $('saida-empresa').value.trim();
+    const responsavel = $('saida-responsavel').value.trim();
+    const motivo = $('saida-motivo').value.trim();
+    if (!produto || !qtd || qtd < 1 || !data) return alert('Preencha todos os campos obrigatórios.');
+
+    const mat = dados.materiais[produto];
+    if (!mat || mat.qtd < qtd) {
+        alert(`Estoque insuficiente! Disponível: ${mat ? mat.qtd : 0}`);
+        return;
+    }
+    mat.qtd -= qtd;
+
+    dados.movimentacoes.push({
+        tipo: 'saida',
+        produto,
+        qtd,
+        data,
+        poco,
+        sonda,
+        empresa,
+        responsavel,
+        motivo,
+        timestamp: new Date().toISOString()
+    });
+
+    salvar();
+    renderizarEstoque();
+    $('form-saida').reset();
+    $('saida-produto').value = '';
+    alert('Saída registrada com sucesso!');
+});
+
+// ============================================================
+//  ALERTAS (sem validade)
+// ============================================================
+let alertasAtivos = [];
+
+function verificarAlertas() {
+    const alertas = [];
+    const nomes = Object.keys(dados.materiais);
+    nomes.forEach(nome => {
+        const mat = dados.materiais[nome];
+        if (mat.qtd <= mat.minimo && mat.qtd > 0) {
+            alertas.push(`⚠️ Estoque baixo: ${nome} (${mat.qtd} ${mat.unidade}) - mínimo: ${mat.minimo}`);
+        }
+        if (mat.qtd === 0) {
+            alertas.push(`❌ Sem estoque: ${nome}`);
+        }
+    });
+
+    if (alertas.length > 0 && JSON.stringify(alertas) !== JSON.stringify(alertasAtivos)) {
+        alertasAtivos = alertas;
+        if (Notification.permission === 'granted') {
+            new Notification('🔔 Alertas de Estoque', { body: alertas.join('\n'), icon: '🔔' });
+        } else if (Notification.permission === 'default') {
+            Notification.requestPermission();
+        }
+        tocarSom();
+        if (navigator.vibrate) navigator.vibrate(200);
+    } else if (alertas.length === 0) {
+        alertasAtivos = [];
+    }
+
+    const container = $('alertas-container');
+    if (alertas.length === 0) {
+        container.innerHTML = '<p style="color:var(--texto-mutado);">✅ Nenhum alerta no momento.</p>';
+    } else {
+        container.innerHTML = alertas.map(a => `<p style="color:var(--alerta);">${a}</p>`).join('');
+    }
+}
+
+function tocarSom() {
+    try {
+        const ctx = new (window.AudioContext || window.webkitAudioContext)();
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.frequency.value = 800;
+        osc.type = 'square';
+        gain.gain.value = 0.3;
+        osc.start();
+        setTimeout(() => { osc.stop(); ctx.close(); }, 300);
+    } catch(e) {}
+}
+
+$('btn-testar-som').addEventListener('click', tocarSom);
+$('btn-testar-vibracao').addEventListener('click', () => {
+    if (navigator.vibrate) navigator.vibrate(300);
+    else alert('Vibração não suportada.');
+});
+$('btn-testar-notificacao').addEventListener('click', () => {
+    if (Notification.permission === 'granted') {
+        new Notification('Teste', { body: 'Notificação funcionando!', icon: '🔔' });
+    } else {
+        Notification.requestPermission().then(perm => {
+            if (perm === 'granted') new Notification('Teste', { body: 'Permissão concedida!', icon: '🔔' });
+        });
+    }
+});
+
+setInterval(verificarAlertas, 30000);
+
+// ============================================================
+//  RELATÓRIOS
+// ============================================================
+function gerarRelatorio(filtros = {}) {
+    let movs = dados.movimentacoes.filter(m => m.tipo === 'saida');
+    const { poco, sonda, empresa, inicio, fim } = filtros;
+    if (poco) movs = movs.filter(m => m.poco && m.poco.toLowerCase().includes(poco.toLowerCase()));
+    if (sonda) movs = movs.filter(m => m.sonda && m.sonda.toLowerCase().includes(sonda.toLowerCase()));
+    if (empresa) movs = movs.filter(m => m.empresa && m.empresa.toLowerCase().includes(empresa.toLowerCase()));
+    if (inicio) movs = movs.filter(m => m.data >= inicio);
+    if (fim) movs = movs.filter(m => m.data <= fim);
+    movs.sort((a,b) => (a.data < b.data ? 1 : -1));
+    return movs;
+}
+
+function renderizarRelatorio(filtros = {}) {
+    const dadosFiltrados = gerarRelatorio(filtros);
+    const tbody = $('tabela-relatorio');
+    tbody.innerHTML = '';
+    if (dadosFiltrados.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="7" style="text-align:center;color:var(--texto-mutado);">Nenhuma saída encontrada.</td></tr>';
+    } else {
+        dadosFiltrados.forEach(m => {
+            const tr = document.createElement('tr');
+            tr.innerHTML = `
+                <td>${m.data}</td>
+                <td>${m.produto}</td>
+                <td>${m.qtd}</td>
+                <td>${m.poco || '—'}</td>
+                <td>${m.sonda || '—'}</td>
+                <td>${m.empresa || '—'}</td>
+                <td>${m.motivo || '—'}</td>
+            `;
+            tbody.appendChild(tr);
+        });
+    }
+
+    const divGrafico = $('grafico-consumo');
+    divGrafico.innerHTML = '';
+    const canvas = document.createElement('canvas');
+    canvas.id = 'graficoCanvas';
+    canvas.width = divGrafico.clientWidth || 600;
+    canvas.height = 250;
+    divGrafico.appendChild(canvas);
+
+    const agrupado = {};
+    dadosFiltrados.forEach(m => {
+        agrupado[m.produto] = (agrupado[m.produto] || 0) + m.qtd;
+    });
+    const labels = Object.keys(agrupado);
+    const valores = Object.values(agrupado);
+    const ctx = canvas.getContext('2d');
+    const w = canvas.width, h = canvas.height;
+    if (labels.length === 0) {
+        ctx.fillStyle = '#9ca3af';
+        ctx.font = '16px sans-serif';
+        ctx.fillText('Sem dados para gráfico', 20, 120);
+        return;
+    }
+    const padding = 40;
+    const maxVal = Math.max(...valores, 1);
+    const barWidth = Math.min(60, (w - padding*2) / labels.length * 0.7);
+    const gap = (w - padding*2 - barWidth*labels.length) / (labels.length + 1);
+    ctx.clearRect(0,0,w,h);
+    ctx.fillStyle = '#f3f4f6';
+    ctx.font = '12px sans-serif';
+    labels.forEach((label, i) => {
+        const x = padding + gap + i*(barWidth + gap);
+        const heightBar = (valores[i] / maxVal) * (h - padding*2);
+        const y = h - padding - heightBar;
+        ctx.fillStyle = '#3b82f6';
+        ctx.fillRect(x, y, barWidth, heightBar);
+        ctx.fillStyle = '#9ca3af';
+        ctx.textAlign = 'center';
+        ctx.fillText(label, x + barWidth/2, h - 5);
+        ctx.fillStyle = '#f3f4f6';
+        ctx.fillText(valores[i], x + barWidth/2, y - 5);
+    });
+}
+
+$('btn-aplicar-filtros').addEventListener('click', () => {
+    const filtros = {
+        poco: $('filtro-poco').value,
+        sonda: $('filtro-sonda').value,
+        empresa: $('filtro-empresa').value,
+        inicio: $('filtro-inicio').value,
+        fim: $('filtro-fim').value
+    };
+    renderizarRelatorio(filtros);
+});
+
+$('btn-exportar-pdf').addEventListener('click', () => {
+    const { jsPDF } = window.jspdf;
+    const doc = new jsPDF('landscape', 'mm', 'a4');
+    const dadosRel = gerarRelatorio({});
+    const headers = [['Data','Produto','Qtd','Poço','Sonda','Empresa','Motivo']];
+    const rows = dadosRel.map(m => [m.data, m.produto, m.qtd, m.poco||'', m.sonda||'', m.empresa||'', m.motivo||'']);
+    doc.autoTable({
+        head: headers,
+        body: rows,
+        styles: { fontSize: 8 },
+        headStyles: { fillColor: [59,130,246] }
+    });
+    doc.save('relatorio_consumo.pdf');
+});
+
+$('btn-exportar-excel').addEventListener('click', () => {
+    const dadosRel = gerarRelatorio({});
+    const data = dadosRel.map(m => ({
+        Data: m.data,
+        Produto: m.produto,
+        Quantidade: m.qtd,
+        Poço: m.poco || '',
+        Sonda: m.sonda || '',
+        Empresa: m.empresa || '',
+        Motivo: m.motivo || ''
+    }));
+    const wb = XLSX.utils.book_new();
+    const ws = XLSX.utils.json_to_sheet(data);
+    XLSX.utils.book_append_sheet(wb, ws, 'Consumo');
+    XLSX.writeFile(wb, 'relatorio_consumo.xlsx');
+});
+
+// ============================================================
+//  NAVEGAÇÃO POR ABAS
+// ============================================================
+tabs.forEach(btn => {
+    btn.addEventListener('click', () => {
+        tabs.forEach(b => b.classList.remove('ativo'));
+        btn.classList.add('ativo');
+        tabContents.forEach(tab => tab.classList.remove('ativo'));
+        const target = $(btn.dataset.tab);
+        if (target) target.classList.add('ativo');
+        if (btn.dataset.tab === 'tab-relatorios') {
+            renderizarRelatorio({});
+        }
+    });
+});
+
+// ============================================================
+//  INICIALIZAÇÃO
+// ============================================================
+if (Notification.permission === 'default') {
+    Notification.requestPermission();
+}
+renderizarEstoque();
+verificarAlertas();
+if ($('tab-relatorios').classList.contains('ativo')) {
+    renderizarRelatorio({});
+}
+window.addEventListener('resize', () => {
+    if ($('tab-relatorios').classList.contains('ativo')) {
+        renderizarRelatorio({});
+    }
+});
+</script>
+</body>
+</html>
